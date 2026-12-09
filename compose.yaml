@@ -4,14 +4,17 @@ services:
       context: .
       dockerfile: Dockerfile
     ports:
-      - "3000:3000"
+      - "${APP_PORT:-${PORT:-3000}}:3000"
     env_file:
       - path: .env
         required: false
+      - path: .env.production
+        required: false
       - path: .env.local
+        required: false
+      - path: .env.production.local
         required: false
     environment:
       NODE_ENV: production
       PORT: 3000
       HOSTNAME: 0.0.0.0
-    restart: unless-stopped

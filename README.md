@@ -88,8 +88,12 @@ The project includes a multi-stage [Dockerfile](Dockerfile) based on **Node.js 2
 ### Option 1: Docker Compose (Recommended)
 
 ```bash
-# Build and start in detached mode (automatically loads .env or .env.local)
+# Build and start in detached mode (loads .env, .env.production, .env.local, .env.production.local)
+# Set APP_PORT (or PORT) in .env to customize the host port (default: 3000)
 docker compose up --build -d
+
+# Or forward the port and runtime config from a production env file
+docker compose --env-file .env.production up --build -d
 
 # View logs
 docker compose logs -f
