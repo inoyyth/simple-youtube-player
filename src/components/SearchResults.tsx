@@ -1,7 +1,7 @@
 "use client";
 
-import Image from "next/image";
 import { ArrowLeft, Check, Play, Plus } from "lucide-react";
+import { VideoThumbnail } from "@/components/VideoThumbnail";
 import { formatCompactNumber, formatPublishedDate } from "@/lib/format";
 import type { YouTubeVideo } from "@/types/youtube";
 
@@ -94,19 +94,13 @@ export function SearchResults({
                     onClick={() => onPlayVideo(video)}
                     className="group relative aspect-video w-full overflow-hidden bg-slate-900 text-left"
                   >
-                    {video.thumbnailUrl ? (
-                      <Image
-                        src={video.thumbnailUrl}
-                        alt={video.title}
-                        fill
-                        sizes="(max-width: 640px) 100vw, 420px"
-                        className="object-cover transition duration-300 group-hover:scale-105"
-                      />
-                    ) : (
-                      <div className="flex h-full w-full items-center justify-center text-xs text-slate-600">
-                        No thumbnail
-                      </div>
-                    )}
+                    <VideoThumbnail
+                      src={video.thumbnailUrl}
+                      alt={video.title}
+                      sizes="(max-width: 640px) 100vw, 420px"
+                      className="object-cover transition duration-300 group-hover:scale-105"
+                      iconClassName="h-8 w-8 text-slate-600"
+                    />
                     {video.durationFormatted && (
                       <span className="absolute bottom-2 right-2 rounded-md bg-black/85 px-1.5 py-0.5 font-mono text-[11px] font-medium text-white">
                         {video.durationFormatted}

@@ -310,4 +310,28 @@ describe("youtube service client & quota optimizations", () => {
     // Both failed calls executed upstream because errors are never cached
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
+
+  it("maps upstream timeouts and network failures to 504/502 without caching", async () => {
+    const timeoutErr = new Error("Request timed out");
+    timeoutErr.name = "TimeoutError";
+
+    const fetchMock = vi
+      .fn()
+      .mockRejectedValueOnce(timeoutErr)
+      .mockRejectedValueOnce(new TypeError("fetch failed"));
+
+    vi.stubGlobal("fetch", fetchMock);
+
+    await expect(searchYouTubeVideos("docker")).rejects.toMatchObject({
+      code: "UPSTREAM_ERROR",
+      statusCode: 504,
+    });
+
+    await expect(searchYouTubeVideos("docker")).rejects.toMatchObject({
+      code: "UPSTREAM_ERROR",
+      statusCode: 502,
+    });
+
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
 });

@@ -159,11 +159,32 @@ async function fetchGoogleYouTubeJson<T>(
     }
   }
 
-  const response = await fetch(url.toString(), {
-    headers: {
-      Accept: "application/json",
-    },
-  });
+  let response: Response;
+  try {
+    response = await fetch(url.toString(), {
+      signal: AbortSignal.timeout(10_000),
+      headers: {
+        Accept: "application/json",
+      },
+    });
+  } catch (error) {
+    if (
+      error instanceof Error &&
+      (error.name === "TimeoutError" || error.name === "AbortError")
+    ) {
+      throw new YouTubeServiceError(
+        "UPSTREAM_ERROR",
+        504,
+        "Timed out reaching YouTube Data API v3 (www.googleapis.com)."
+      );
+    }
+
+    throw new YouTubeServiceError(
+      "UPSTREAM_ERROR",
+      502,
+      "Unable to reach YouTube Data API v3 (www.googleapis.com). The server network may be offline or blocking Google APIs."
+    );
+  }
 
   if (!response.ok) {
     let payload: GoogleErrorPayload | null = null;

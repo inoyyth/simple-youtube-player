@@ -1,7 +1,17 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Calendar, ChevronDown, ChevronUp, Eye, ThumbsUp, User } from "lucide-react";
+import {
+  Calendar,
+  ChevronDown,
+  ChevronUp,
+  ExternalLink,
+  Eye,
+  RefreshCw,
+  ThumbsUp,
+  User,
+  WifiOff,
+} from "lucide-react";
 import { formatCompactNumber, formatPublishedDate } from "@/lib/format";
 import type { YouTubeVideo } from "@/types/youtube";
 
@@ -37,16 +47,25 @@ declare global {
   }
 }
 
+const IFRAME_API_URL = "https://www.youtube.com/iframe_api";
 const apiReadyListeners = new Set<() => void>();
+const apiErrorListeners = new Set<() => void>();
 let isApiReadyHooked = false;
+let hasApiScriptFailed = false;
 
-function subscribeYouTubeIframeAPIReady(listener: () => void): () => void {
-  apiReadyListeners.add(listener);
+function subscribeYouTubeIframeAPIReady(
+  onReady: () => void,
+  onError: () => void,
+  forceRetry = false
+): () => void {
+  apiReadyListeners.add(onReady);
+  apiErrorListeners.add(onError);
 
   if (!isApiReadyHooked) {
     isApiReadyHooked = true;
     const previousReady = window.onYouTubeIframeAPIReady;
     window.onYouTubeIframeAPIReady = () => {
+      hasApiScriptFailed = false;
       if (previousReady) {
         try {
           previousReady();
@@ -60,19 +79,35 @@ function subscribeYouTubeIframeAPIReady(listener: () => void): () => void {
     };
   }
 
-  if (
-    !document.querySelector<HTMLScriptElement>(
-      'script[src="https://www.youtube.com/iframe_api"]'
-    )
+  const existingScript = document.querySelector<HTMLScriptElement>(
+    `script[src="${IFRAME_API_URL}"]`
+  );
+
+  if (forceRetry && existingScript) {
+    existingScript.remove();
+    hasApiScriptFailed = false;
+  }
+
+  if (hasApiScriptFailed && !forceRetry) {
+    queueMicrotask(onError);
+  } else if (
+    !document.querySelector<HTMLScriptElement>(`script[src="${IFRAME_API_URL}"]`)
   ) {
     const script = document.createElement("script");
-    script.src = "https://www.youtube.com/iframe_api";
+    script.src = IFRAME_API_URL;
     script.async = true;
+    script.onerror = () => {
+      hasApiScriptFailed = true;
+      for (const errCb of Array.from(apiErrorListeners)) {
+        errCb();
+      }
+    };
     document.body.appendChild(script);
   }
 
   return () => {
-    apiReadyListeners.delete(listener);
+    apiReadyListeners.delete(onReady);
+    apiErrorListeners.delete(onError);
   };
 }
 
@@ -90,7 +125,15 @@ export function VideoPlayer({
   const [expandedForVideoId, setExpandedForVideoId] = useState<string | null>(
     null
   );
+  const [retryNonce, setRetryNonce] = useState(0);
+  const [blockedPlayerKey, setBlockedPlayerKey] = useState<string | null>(null);
+
   const expandedDescription = Boolean(video && expandedForVideoId === video.id);
+  const currentPlayerKey = video ? `${video.id}:${retryNonce}` : null;
+  const showNetworkWarning = Boolean(
+    currentPlayerKey && blockedPlayerKey === currentPlayerKey
+  );
+
   const containerRef = useRef<HTMLDivElement | null>(null);
   const playerRef = useRef<YTPlayerInstance | null>(null);
   const onEndedRef = useRef(onVideoEnded);
@@ -115,8 +158,10 @@ export function VideoPlayer({
       return;
     }
 
+    const activeKey = `${video.id}:${retryNonce}`;
     let cancelled = false;
     let unsubscribeApiReady: (() => void) | null = null;
+    let readinessTimeoutId: number | null = null;
     const shouldAutoPlay = autoPlayRef.current ? 1 : 0;
     const origin = window.location.origin;
 
@@ -183,24 +228,47 @@ export function VideoPlayer({
       // Render standard embed iframe immediately while YouTube IFrame API loads
       const iframe = appendEmbedIframe();
 
-      unsubscribeApiReady = subscribeYouTubeIframeAPIReady(() => {
-        if (cancelled || !iframe.isConnected || !window.YT?.Player) {
-          return;
+      const markUnreachable = () => {
+        if (!cancelled) {
+          setBlockedPlayerKey(activeKey);
         }
-        try {
-          playerRef.current = new window.YT.Player(iframe, {
-            events: {
-              onStateChange: handleStateChange,
-            },
-          });
-        } catch {
-          playerRef.current = null;
+      };
+
+      readinessTimeoutId = window.setTimeout(() => {
+        if (!cancelled && !window.YT?.Player) {
+          markUnreachable();
         }
-      });
+      }, 8000);
+
+      unsubscribeApiReady = subscribeYouTubeIframeAPIReady(
+        () => {
+          if (readinessTimeoutId !== null) {
+            window.clearTimeout(readinessTimeoutId);
+            readinessTimeoutId = null;
+          }
+          if (cancelled || !iframe.isConnected || !window.YT?.Player) {
+            return;
+          }
+          try {
+            playerRef.current = new window.YT.Player(iframe, {
+              events: {
+                onStateChange: handleStateChange,
+              },
+            });
+          } catch {
+            playerRef.current = null;
+          }
+        },
+        markUnreachable,
+        retryNonce > 0
+      );
     }
 
     return () => {
       cancelled = true;
+      if (readinessTimeoutId !== null) {
+        window.clearTimeout(readinessTimeoutId);
+      }
       unsubscribeApiReady?.();
       try {
         playerRef.current?.destroy();
@@ -210,7 +278,7 @@ export function VideoPlayer({
       playerRef.current = null;
       container.innerHTML = "";
     };
-  }, [video?.id]);
+  }, [video?.id, retryNonce]);
 
   if (!video) {
     return (
@@ -234,6 +302,46 @@ export function VideoPlayer({
         ref={containerRef}
         className="relative aspect-video w-full overflow-hidden rounded-2xl border border-slate-800 bg-black shadow-2xl [&_iframe]:h-full [&_iframe]:w-full [&_iframe]:border-0"
       />
+
+      {showNetworkWarning && (
+        <div
+          role="status"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-xs text-amber-200 sm:text-sm"
+        >
+          <div className="flex items-start gap-2.5">
+            <WifiOff className="mt-0.5 h-4 w-4 shrink-0 text-amber-400" />
+            <p>
+              YouTube player could not be reached from your browser (YouTube may
+              be blocked on your current network). Playlist browsing and video
+              metadata remain available via the server.
+            </p>
+          </div>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                setBlockedPlayerKey(null);
+                setRetryNonce((prev) => prev + 1);
+              }}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-amber-400/40 bg-amber-500/15 px-3 py-1.5 text-xs font-medium text-amber-100 transition hover:bg-amber-500/25"
+            >
+              <RefreshCw className="h-3.5 w-3.5" />
+              Retry
+            </button>
+            <a
+              href={`https://www.youtube.com/watch?v=${encodeURIComponent(
+                video.id
+              )}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1 rounded-lg border border-slate-700 bg-[#0b0d12] px-3 py-1.5 text-xs font-medium text-slate-200 transition hover:bg-slate-800"
+            >
+              Open on YouTube
+              <ExternalLink className="h-3.5 w-3.5" />
+            </a>
+          </div>
+        </div>
+      )}
 
       <div className="rounded-2xl border border-slate-800/80 bg-[#131722] p-4 sm:p-5">
         <h1 className="text-lg font-semibold leading-snug text-white sm:text-xl">

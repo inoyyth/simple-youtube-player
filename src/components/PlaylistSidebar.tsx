@@ -1,6 +1,5 @@
 "use client";
 
-import Image from "next/image";
 import {
   ListMusic,
   Play,
@@ -9,6 +8,7 @@ import {
   SkipForward,
   Trash2,
 } from "lucide-react";
+import { VideoThumbnail } from "@/components/VideoThumbnail";
 import type { YouTubePlaylistMeta, YouTubeVideo } from "@/types/youtube";
 
 interface PlaylistSidebarProps {
@@ -159,19 +159,12 @@ export function PlaylistSidebar({
                       </span>
 
                       <div className="relative h-16 w-28 shrink-0 overflow-hidden rounded-lg bg-slate-900">
-                        {item.thumbnailUrl ? (
-                          <Image
-                            src={item.thumbnailUrl}
-                            alt={item.title}
-                            fill
-                            sizes="112px"
-                            className="object-cover"
-                          />
-                        ) : (
-                          <div className="flex h-full w-full items-center justify-center text-xs text-slate-600">
-                            No image
-                          </div>
-                        )}
+                        <VideoThumbnail
+                          src={item.thumbnailUrl}
+                          alt={item.title}
+                          sizes="112px"
+                          iconClassName="h-5 w-5 text-slate-600"
+                        />
                         {item.durationFormatted && (
                           <span className="absolute bottom-1 right-1 rounded bg-black/80 px-1.5 py-0.5 font-mono text-[10px] font-medium text-white">
                             {item.durationFormatted}

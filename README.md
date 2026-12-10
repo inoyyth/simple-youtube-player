@@ -30,6 +30,16 @@ A modern **React + Next.js (App Router) + TypeScript + Tailwind CSS** web applic
 
 ---
 
+## Network Requirements
+
+- **Server (Next.js / Docker container)** requires outbound HTTPS access to:
+  - `www.googleapis.com` (YouTube Data API v3 metadata & search)
+  - `i.ytimg.com` (thumbnail loading via `/_next/image`)
+- **User Browser** requires access to:
+  - `www.youtube.com` and `googlevideo.com` for embedded video playback. On networks that block YouTube, the UI, search results, and playlist queue still load from the server, while the player displays a non-blocking network warning.
+
+---
+
 ## Prerequisites
 
 - **Node.js** `20+` (developed on Node `v24.15.0`) and **npm**
@@ -176,6 +186,7 @@ Searches YouTube videos (`/search?type=video`) and enriches each result with dur
     │   ├── SearchHeader.tsx
     │   ├── SearchResults.tsx
     │   ├── VideoPlayer.tsx
+    │   ├── VideoThumbnail.tsx
     │   └── YouTubeApp.tsx
     ├── lib
     │   ├── __tests__/youtube.test.ts
