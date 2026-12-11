@@ -62,10 +62,10 @@ export function SearchHeader({
           </span>
           <div>
             <span className="block text-base font-semibold tracking-tight text-white">
-              StreamQueue
+              YouCroot
             </span>
             <span className="block text-[11px] text-slate-400">
-              YouTube Data API v3
+              Limited Stream Youtube Video
             </span>
           </div>
         </button>
